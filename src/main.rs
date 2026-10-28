@@ -1815,6 +1815,7 @@ impl SessionCache {
 const MAX_SERIAL_LINE: u64 = 512;
 const BUTTON_MIN_GAP: Duration = Duration::from_millis(40);
 const SESSION_SCAN_EVERY: Duration = Duration::from_millis(250);
+const SILENT_PORT_WARN_AFTER: Duration = Duration::from_secs(5);
 
 fn force_reapply(last_applied: &mut [f32], settle: &mut u32) {
     last_applied.iter_mut().for_each(|v| *v = -1.0);
@@ -1842,6 +1843,13 @@ fn use_wch_safe_timeouts(port: serialport::COMPort) -> serialport::Result<serial
     Ok(port)
 }
 
+fn raise_rts(mut port: serialport::COMPort) -> serialport::Result<serialport::COMPort> {
+    if let Err(e) = serialport::SerialPort::write_request_to_send(&mut port, true) {
+        log_debug!("serial: could not raise RTS ({e}), carrying on with DTR alone");
+    }
+    Ok(port)
+}
+
 fn run_serial_processing(
     config: &AppConfig,
     config_path: &Path,
@@ -1851,8 +1859,10 @@ fn run_serial_processing(
 ) -> Result<()> {
     let port = match serialport::new(&config.serial.port, config.serial.baud)
         .timeout(Duration::from_millis(config.serial.timeout))
+        .dtr_on_open(true)
         .open_native()
         .and_then(use_wch_safe_timeouts)
+        .and_then(raise_rts)
     {
         Ok(p) => p,
         Err(e) => {
@@ -1872,6 +1882,9 @@ fn run_serial_processing(
         config.serial.baud
     );
     ui.set_status(SerialStatus::Connected);
+    let connected_at = Instant::now();
+    let mut heard_from_board = false;
+    let mut warned_silent = false;
 
     let dial_count = config.dials.len();
     let mut reader = BufReader::new(port);
@@ -1978,6 +1991,15 @@ fn run_serial_processing(
             }
         }
 
+        if !heard_from_board && !warned_silent && connected_at.elapsed() >= SILENT_PORT_WARN_AFTER {
+            warned_silent = true;
+            log_warn!(
+                "serial: {} is open but no line has arrived in {} s, check the port, the baud rate and that the board runs the RVCI firmware",
+                config.serial.port,
+                SILENT_PORT_WARN_AFTER.as_secs()
+            );
+        }
+
         if !line_pending {
             raw_line.clear();
         }
@@ -2021,6 +2043,15 @@ fn run_serial_processing(
         let line = decoded.trim();
         if line.is_empty() {
             continue;
+        }
+
+        if !heard_from_board {
+            heard_from_board = true;
+            log_info!(
+                "serial: first line from {} after {} ms: {line}",
+                config.serial.port,
+                connected_at.elapsed().as_millis()
+            );
         }
 
         if line == "WORKS 1" || line == "WORKS 2" {
