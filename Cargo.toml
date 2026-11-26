@@ -2,6 +2,7 @@
 name = "RVCI"
 version = "1.9.4"
 edition = "2021"
+license = "GPL-3.0-only"
 
 [dependencies]
 anyhow = "1.0"

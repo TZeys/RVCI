@@ -127,3 +127,8 @@ Everything else is fair game. Letters, numbers, F1 to F12, the arrow keys, the s
 - Currently none
 
 
+## License
+
+RVCI is GPL-3.0 (see [LICENSE](LICENSE)). You can use it, change it and share it, but if you hand out a modified version, its source has to stay open under the same license.
+
+The firmware started out as deej's Arduino sketch, which is MIT licensed, so deej's notice lives in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
